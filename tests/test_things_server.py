@@ -412,8 +412,8 @@ async def test_bulk_update_todos_no_changes(mocker):
 async def test_bulk_update_todos_missing_token(mocker):
     mocker.patch('things.token', return_value=None)
     mocker.patch('things_mcp.server.url_scheme.execute_url')
-    result = await bulk_update_todos(ids=["u1"], list="Shopping")
-    assert "THINGS_AUTH_TOKEN" in result
+    with pytest.raises(ValueError, match="not sent"):
+        await bulk_update_todos(ids=["u1"], list="Shopping")
 
 
 @pytest.mark.asyncio
@@ -449,6 +449,7 @@ async def test_bulk_update_todos_list_id_overrides_list_title(mocker):
 
 @pytest.mark.asyncio
 async def test_bulk_update_todos_complete_and_tag(mocker):
+    mocker.patch("things.get", return_value={"status": "completed"})
     mocker.patch('things.token', return_value='tok')
     mock_exec = mocker.patch('things_mcp.server.url_scheme.execute_url')
 

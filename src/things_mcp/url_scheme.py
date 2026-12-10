@@ -103,6 +103,17 @@ def update_area(area_id: str, title: Optional[str] = None,
     )
 
 
+def require_update_token() -> str:
+    message = "Could not read the Things URL authorization token; update not sent."
+    try:
+        token = things.token()
+    except Exception:
+        raise ValueError(message) from None
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError(message)
+    return token
+
+
 def construct_url(command: str, params: Dict[str, Any]) -> str:
     """Construct a Things URL from command and parameters."""
     # Start with base URL
@@ -110,9 +121,7 @@ def construct_url(command: str, params: Dict[str, Any]) -> str:
 
     # Get authentication token if needed
     if command in ['update', 'update-project']:
-        token = things.token()
-        if token:
-            params['auth-token'] = token
+        params = {**params, 'auth-token': require_update_token()}
 
     # URL encode parameters
     if params:
