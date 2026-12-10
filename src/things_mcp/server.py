@@ -1,3 +1,5 @@
+import asyncio
+import sqlite3
 from typing import List
 import json
 import logging
@@ -745,6 +747,26 @@ async def add_project(
     url_scheme.execute_url(url)
     return f"Created new project: {title}"
 
+async def _confirm_completion(ids: List[str]) -> str:
+    pending = set(ids)
+    for delay in (0, 0.1, 0.25, 0.5, 1, 2):
+        if delay:
+            await asyncio.sleep(delay)
+        for item_id in tuple(pending):
+            try:
+                item = things.get(item_id)
+            except (OSError, sqlite3.Error):
+                continue
+            if item and item.get("status") == "completed":
+                pending.remove(item_id)
+        if not pending:
+            return f"Confirmed completion: {', '.join(ids)}"
+    raise ValueError(
+        "Update submitted. Completion unconfirmed IDs: " + ", ".join(sorted(pending))
+        + ". Check Things before retrying."
+    )
+
+
 @mcp.tool
 async def update_todo(
     id: str,
@@ -805,7 +827,9 @@ async def update_todo(
         append_checklist_items=append_checklist_items,
     )
     url_scheme.execute_url(url)
-    return f"Updated todo with ID: {id}"
+    if completed is True:
+        return await _confirm_completion([id])
+    return f"Submitted update for todo with ID: {id}"
 
 @mcp.tool
 async def bulk_update_todos(
@@ -873,12 +897,7 @@ async def bulk_update_todos(
     if not attributes:
         return "No changes specified — pass at least one attribute (list, tags, when, …)."
 
-    token = things.token()
-    if not token:
-        return (
-            "THINGS_AUTH_TOKEN not configured. Bulk updates require it. "
-            "Enable in Things → Settings → General → Manage."
-        )
+    token = url_scheme.require_update_token()
 
     payload = [
         {"type": "to-do", "operation": "update", "id": uid, "attributes": attributes}
@@ -886,6 +905,8 @@ async def bulk_update_todos(
     ]
     url = url_scheme.json_command(payload, auth_token=token)
     url_scheme.execute_url(url)
+    if completed is True:
+        return await _confirm_completion(ids)
     return f"Submitted bulk update for {len(ids)} todos"
 
 @mcp.tool
@@ -923,7 +944,9 @@ async def update_project(
         canceled=canceled
     )
     url_scheme.execute_url(url)
-    return f"Updated project with ID: {id}"
+    if completed is True:
+        return await _confirm_completion([id])
+    return f"Submitted update for project with ID: {id}"
 
 @mcp.tool
 async def show_item(
